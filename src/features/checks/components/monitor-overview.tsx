@@ -76,7 +76,7 @@ export function MonitorOverview({
 								</span>
 								<Link
 									href={`/incidents/${incident.id}`}
-									className="mt-0.5 inline-block text-ui font-medium text-accent-text hover:text-fg"
+									className="mt-0.5 inline-block text-ui font-medium text-accent-text transition-colors hover:text-accent-text-hover hover:text-fg"
 								>
 									View incident
 								</Link>

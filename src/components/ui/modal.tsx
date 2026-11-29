@@ -13,6 +13,7 @@ type ModalProps = {
 	footer?: ReactNode;
 	// False blocks Escape and backdrop clicks, for example while a request runs
 	dismissible?: boolean;
+	size?: "md" | "lg";
 	className?: string;
 	children?: ReactNode;
 };
@@ -24,6 +25,7 @@ export function Modal({
 	description,
 	footer,
 	dismissible = true,
+	size = "md",
 	className,
 	children,
 }: ModalProps) {
@@ -64,7 +66,8 @@ export function Modal({
 				}
 			}}
 			className={cn(
-				"m-auto w-[calc(100%-2rem)] max-w-md rounded-panel border border-border bg-raised p-0 text-fg shadow-(--shadow-menu) backdrop:bg-black/60",
+				"m-auto w-[calc(100%-2rem)] rounded-panel border border-border bg-raised p-0 text-fg shadow-(--shadow-menu) backdrop:bg-black/60",
+				size === "lg" ? "max-w-2xl" : "max-w-md",
 				className,
 			)}
 		>

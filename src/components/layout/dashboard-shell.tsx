@@ -7,7 +7,6 @@ import {
 	LogOut,
 	Menu,
 	Settings,
-	ShieldCheck,
 	TriangleAlert,
 	X,
 } from "lucide-react";
@@ -15,6 +14,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Logo } from "@/components/ui/logo";
 import { authClient } from "@/lib/auth/client";
 import { cn } from "@/lib/cn";
 
@@ -40,20 +40,6 @@ type DashboardShellProps = {
 	userEmail: string;
 	banner?: ReactNode;
 };
-
-function Logo() {
-	return (
-		<Link
-			href="/dashboard"
-			className="flex items-center gap-2.5 rounded-control"
-		>
-			<span className="flex size-7 items-center justify-center rounded-control bg-accent text-accent-fg">
-				<ShieldCheck aria-hidden="true" className="size-4" />
-			</span>
-			<span className="text-sm font-semibold text-fg">Sentinel</span>
-		</Link>
-	);
-}
 
 export function DashboardShell({
 	children,
@@ -95,7 +81,7 @@ export function DashboardShell({
 	return (
 		<div className="min-h-screen bg-bg text-fg md:flex">
 			<div className="flex h-14 items-center justify-between border-b border-border bg-surface px-4 md:hidden">
-				<Logo />
+				<Logo href="/dashboard" />
 				<Button
 					variant="quiet"
 					size="sm"
@@ -121,7 +107,7 @@ export function DashboardShell({
 				)}
 			>
 				<div className="hidden h-14 items-center px-4 md:flex">
-					<Logo />
+					<Logo href="/" />
 				</div>
 
 				<nav

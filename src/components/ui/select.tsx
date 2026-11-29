@@ -280,7 +280,7 @@ export function Select({
 								{index === selectedIndex && (
 									<Check
 										aria-hidden="true"
-										className="size-4 shrink-0 text-accent-text"
+										className="size-4 shrink-0 text-accent-text transition-colors hover:text-accent-text-hover"
 									/>
 								)}
 							</div>

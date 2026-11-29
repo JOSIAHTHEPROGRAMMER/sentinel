@@ -116,7 +116,7 @@ async function IncidentDetailContent({ params }: PageProps) {
 						{project ? (
 							<Link
 								href={`/projects/${project.id}`}
-								className="text-accent-text hover:text-fg"
+								className="text-accent-text transition-colors hover:text-accent-text-hover hover:text-fg"
 							>
 								{project.name}
 							</Link>
