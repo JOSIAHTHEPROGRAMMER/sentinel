@@ -36,6 +36,10 @@ const timeline = [
 	},
 ];
 
+// Always dark with white text, so it reads over any photo in either theme
+const glass =
+	"rounded-panel border border-white/20 bg-black/35 shadow-[0_8px_32px_rgb(0_0_0/0.35)] backdrop-blur-xl";
+
 function Points({ items }: { items: string[] }) {
 	return (
 		<ul className="space-y-2.5">
@@ -75,50 +79,65 @@ function Row({
 export default function HomePage() {
 	return (
 		<>
-			<section className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-[1.1fr_1fr] lg:items-center">
-				<div>
-					<h1 className="max-w-xl text-4xl font-semibold tracking-tight">
-						Know when your endpoints fail, and when they recover.
-					</h1>
-					<p className="mt-5 max-w-lg text-base text-fg-muted">
-						Sentinel sends HTTP requests to your APIs and websites on a
-						schedule, opens an incident when they stop responding, and keeps the
-						response-time and uptime history behind it.
-					</p>
-					<div className="mt-8 flex flex-wrap items-center gap-3">
-						<Link
-							href="/sign-up"
-							className={buttonStyles({ variant: "primary", size: "md" })}
-						>
-							Create an account
-						</Link>
-						<Link
-							href="/docs"
-							className={buttonStyles({ variant: "secondary", size: "md" })}
-						>
-							Read the documentation
-						</Link>
-					</div>
-				</div>
+			<section className="relative overflow-hidden border-b border-border">
+				<Image
+					src="/images/blue-sky-buildings-2.jpg"
+					alt=""
+					fill
+					priority
+					sizes="100vw"
+					className="object-cover"
+				/>
+				<div
+					aria-hidden="true"
+					className="absolute inset-0 bg-linear-to-r from-black/55 via-black/25 to-black/10"
+				/>
 
-				<div className="rounded-panel border border-border bg-surface p-6">
-					<p className="text-sm font-semibold">How an incident works</p>
-					<ol className="mt-5 space-y-5">
-						{timeline.map((step, index) => (
-							<li key={step.title} className="flex gap-4">
-								<span
-									aria-hidden="true"
-									className="flex size-6 shrink-0 items-center justify-center rounded-control bg-raised text-xs font-medium tabular-nums text-fg-muted"
-								>
-									{index + 1}
-								</span>
-								<div>
-									<p className="text-sm font-medium">{step.title}</p>
-									<p className="mt-0.5 text-sm text-fg-muted">{step.text}</p>
-								</div>
-							</li>
-						))}
-					</ol>
+				<div className="relative mx-auto grid max-w-6xl gap-6 px-4 py-16 sm:px-6 md:py-28 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+					<div className={`${glass} p-8 text-white md:p-10`}>
+						<h1 className="max-w-xl text-4xl font-semibold tracking-tight md:text-5xl">
+							Know when your endpoints fail, and when they recover.
+						</h1>
+						<p className="mt-5 max-w-lg text-base text-white/80">
+							Sentinel sends HTTP requests to your APIs and websites on a
+							schedule, opens an incident when they stop responding, and keeps
+							the response-time and uptime history behind it.
+						</p>
+						<div className="mt-8 flex flex-wrap items-center gap-3">
+							<Link
+								href="/sign-up"
+								className={buttonStyles({ variant: "primary", size: "md" })}
+							>
+								Create an account
+							</Link>
+							<Link
+								href="/docs"
+								className="inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control border border-white/30 bg-white/10 px-4 text-sm font-medium text-white transition-colors hover:bg-white/20"
+							>
+								Read the documentation
+							</Link>
+						</div>
+					</div>
+
+					<div className={`${glass} p-6 text-white`}>
+						<p className="text-sm font-semibold">How an incident works</p>
+						<ol className="mt-5 space-y-5">
+							{timeline.map((step, index) => (
+								<li key={step.title} className="flex gap-4">
+									<span
+										aria-hidden="true"
+										className="flex size-6 shrink-0 items-center justify-center rounded-control bg-white/15 text-xs font-medium tabular-nums text-white"
+									>
+										{index + 1}
+									</span>
+									<div>
+										<p className="text-sm font-medium">{step.title}</p>
+										<p className="mt-0.5 text-sm text-white/75">{step.text}</p>
+									</div>
+								</li>
+							))}
+						</ol>
+					</div>
 				</div>
 			</section>
 

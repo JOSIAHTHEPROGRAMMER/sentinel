@@ -1,6 +1,6 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { type SeededMonitor, seedForEmail } from "./db";
-import { PASSWORD, signIn, signOut, signUp } from "./helpers";
+import { acceptTerms, PASSWORD, signIn, signOut, signUp } from "./helpers";
 
 // One sign-up per group; every test in the group starts signed in.
 // Sign-up is rate limited, so only tests that need a fresh account create one
@@ -31,6 +31,85 @@ async function expectNotFound(page: Page) {
 		page.locator('meta[name="robots"][content="noindex"]').first(),
 	).toBeAttached();
 }
+
+async function openTab(page: Page, name: string) {
+	await page.getByRole("tab", { name }).click();
+}
+
+async function chooseOption(page: Page, comboboxName: string, option: string) {
+	await page.getByRole("combobox", { name: comboboxName }).click();
+	await page.getByRole("option", { name: option }).click();
+}
+
+test.describe("public pages", () => {
+	test("the landing page is shown to signed-out visitors without a redirect", async ({
+		page,
+	}) => {
+		await page.goto("/");
+
+		await expect(page).toHaveURL(/\/$/);
+		await expect(
+			page.getByRole("heading", {
+				level: 1,
+				name: "Know when your endpoints fail, and when they recover.",
+			}),
+		).toBeVisible();
+		await expect(
+			page.getByRole("link", { name: "Sign in" }).first(),
+		).toBeVisible();
+		await expect(
+			page.getByRole("contentinfo").getByRole("link", { name: "Careers" }),
+		).toBeVisible();
+	});
+
+	test("the documentation and company pages render", async ({ page }) => {
+		const pages: [string, string][] = [
+			["/docs", "Getting started"],
+			["/docs/monitors", "Monitors"],
+			["/docs/incidents", "Incidents"],
+			["/docs/api", "API reference"],
+			["/about", "Monitoring that tells you what happened, and when."],
+			["/careers", "Work on software people rely on when things break."],
+			["/contact", "Contact"],
+			["/privacy", "Privacy policy"],
+			["/terms", "Terms of service"],
+		];
+
+		for (const [path, title] of pages) {
+			await page.goto(path);
+			await expect(
+				page.getByRole("heading", { level: 1, name: title, exact: true }),
+				path,
+			).toBeVisible();
+		}
+	});
+
+	test("an unknown documentation page gives a not-found page", async ({
+		page,
+	}) => {
+		await page.goto("/docs/does-not-exist");
+		await expectNotFound(page);
+	});
+
+	test("the docs sidebar and next link move between pages", async ({
+		page,
+	}) => {
+		await page.goto("/docs");
+		await page
+			.getByRole("navigation", { name: "Documentation" })
+			.getByRole("link", { name: "Monitors" })
+			.click();
+
+		await expect(page).toHaveURL(/\/docs\/monitors$/);
+
+		await page
+			.getByRole("navigation", { name: "Previous and next page" })
+			.getByRole("link", { name: "Incidents" })
+			.click();
+
+		await expect(page).toHaveURL(/\/docs\/incidents$/);
+	});
+});
 
 test.describe("access control", () => {
 	test("redirects signed-out visitors to the sign-in page", async ({
@@ -78,9 +157,54 @@ test.describe("sign-up and the first run", () => {
 		await signUp(page, "Fresh User");
 
 		await expect(
-			page.getByRole("heading", { name: "Monitoring overview" }),
+			page.getByRole("heading", { name: "Overview", exact: true }),
 		).toBeVisible();
 		await expect(page.getByText("No monitors yet")).toBeVisible();
+	});
+
+	test("the terms must be read to the end before they can be accepted", async ({
+		page,
+	}) => {
+		await page.goto("/sign-up");
+
+		await expect(
+			page.getByRole("button", { name: "Create account" }),
+		).toBeDisabled();
+
+		await page.getByRole("checkbox").click();
+
+		const dialog = page.getByRole("dialog");
+
+		await expect(dialog).toBeVisible();
+		await expect(
+			dialog.getByRole("button", { name: "I agree" }),
+		).toBeDisabled();
+
+		await dialog
+			.getByRole("region", { name: "Terms of Service and Privacy Policy" })
+			.evaluate((element) => {
+				element.scrollTop = element.scrollHeight;
+			});
+
+		await expect(dialog.getByRole("button", { name: "I agree" })).toBeEnabled();
+		await dialog.getByRole("button", { name: "I agree" }).click();
+
+		await expect(page.getByRole("checkbox")).toBeChecked();
+		await expect(
+			page.getByRole("button", { name: "Create account" }),
+		).toBeEnabled();
+	});
+
+	test("cancelling the terms leaves the box unticked", async ({ page }) => {
+		await page.goto("/sign-up");
+		await page.getByRole("checkbox").click();
+
+		const dialog = page.getByRole("dialog");
+
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+
+		await expect(dialog).toBeHidden();
+		await expect(page.getByRole("checkbox")).not.toBeChecked();
 	});
 
 	test("rejects a short password on sign-up", async ({ page }) => {
@@ -88,6 +212,7 @@ test.describe("sign-up and the first run", () => {
 		await page.getByLabel("Name").fill("Short Password");
 		await page.getByLabel("Email").fill("short@sentinel-e2e.test");
 		await page.getByLabel("Password").fill("short");
+		await acceptTerms(page);
 		await page.getByRole("button", { name: "Create account" }).click();
 
 		await expect(page).toHaveURL(/\/sign-up/);
@@ -137,10 +262,11 @@ test.describe("history, incidents and the dashboard", () => {
 		await page.goto("/dashboard");
 		const main = page.getByRole("main");
 
+		// Payments has an open incident, so it is listed there and in the table
+		await expect(main.getByText("HTTP 503").first()).toBeVisible();
 		await expect(
-			main.getByText("Open incidents", { exact: true }),
+			main.getByText("Payments", { exact: true }).first(),
 		).toBeVisible();
-		await expect(main.getByText("Payments", { exact: true })).toBeVisible();
 		await expect(main.getByText("Search", { exact: true })).toBeVisible();
 
 		// Four checks in the last 24 hours, three of them successful
@@ -160,6 +286,13 @@ test.describe("history, incidents and the dashboard", () => {
 		);
 	});
 
+	test("a monitor row opens the monitor", async ({ page }) => {
+		await page.goto("/monitors");
+		await page.getByRole("link", { name: "Search", exact: true }).click();
+
+		await expect(page).toHaveURL(/\/monitors\/[0-9a-f-]{36}$/);
+	});
+
 	test("the monitor page shows the status, history and incidents", async ({
 		page,
 	}) => {
@@ -170,10 +303,10 @@ test.describe("history, incidents and the dashboard", () => {
 		await expect(page.getByText("Last successful check")).toBeVisible();
 		await expect(page.getByText("Last outage")).toBeVisible();
 
-		await page.getByRole("tab", { name: "History" }).click();
+		await openTab(page, "History");
 		await expect(page.getByText("HTTP 503").first()).toBeVisible();
 
-		await page.getByRole("tab", { name: "Incidents" }).click();
+		await openTab(page, "Incidents");
 		await expect(page.getByText("Request timed out")).toBeVisible();
 	});
 
@@ -183,7 +316,7 @@ test.describe("history, incidents and the dashboard", () => {
 		const payments = seeded[0];
 
 		await page.goto(`/monitors/${payments?.id}`);
-		await page.getByRole("tab", { name: "Performance" }).click();
+		await openTab(page, "Performance");
 
 		await page.getByRole("button", { name: "7d" }).click();
 		await expect(page.getByText("the last 7 days")).toBeVisible();
@@ -204,7 +337,7 @@ test.describe("history, incidents and the dashboard", () => {
 		await expect(page.getByText("HTTP 503")).toBeVisible();
 		await expect(page.getByText("Request timed out")).toBeVisible();
 
-		await page.getByRole("button", { name: "open", exact: true }).click();
+		await page.getByRole("button", { name: "Open", exact: true }).click();
 
 		await expect(page).toHaveURL(/status=open/);
 		await expect(page.getByText("HTTP 503")).toBeVisible();
@@ -217,7 +350,9 @@ test.describe("history, incidents and the dashboard", () => {
 
 		await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}$/);
 		await expect(page.getByText("What happened")).toBeVisible();
-		await expect(page.getByText("Checks during the incident")).toBeVisible();
+		await expect(
+			page.getByRole("heading", { name: "Checks during the incident" }),
+		).toBeVisible();
 	});
 
 	test("an unknown incident id gives a not-found page", async ({ page }) => {
@@ -263,6 +398,7 @@ test.describe("signed-in features", () => {
 			]);
 
 			await page.goto(`/monitors/${monitor?.id}`);
+			await openTab(page, "Configuration");
 			await page.getByLabel("Check interval (seconds)").fill("120");
 			await page.getByLabel("Failures before an incident").fill("3");
 			await page.getByLabel("Successes before recovery").fill("2");
@@ -271,6 +407,7 @@ test.describe("signed-in features", () => {
 			await expect(page.getByText("Monitor settings saved.")).toBeVisible();
 
 			await page.reload();
+			await openTab(page, "Configuration");
 
 			await expect(page.getByLabel("Check interval (seconds)")).toHaveValue(
 				"120",
@@ -289,10 +426,39 @@ test.describe("signed-in features", () => {
 			]);
 
 			await page.goto(`/monitors/${monitor?.id}`);
-			await page.getByLabel("Failures before an incident").fill("11");
+			await openTab(page, "Configuration");
+
+			const field = page.getByLabel("Failures before an incident");
+
+			await field.fill("11");
 			await page.getByRole("button", { name: "Save changes" }).click();
 
-			await expect(page.getByRole("alert")).toBeVisible();
+			// The browser blocks the submit, so nothing is saved
+			expect(
+				await field.evaluate(
+					(element) => (element as HTMLInputElement).validity.valid,
+				),
+			).toBe(false);
+			await expect(page.getByText("Monitor settings saved.")).not.toBeVisible();
+		});
+
+		test("pauses and deletes a monitor through the dialog", async ({
+			page,
+		}) => {
+			const [monitor] = await seedForEmail(account.email, [
+				{ name: "Short lived" },
+			]);
+
+			await page.goto(`/monitors/${monitor?.id}`);
+			await page.getByRole("button", { name: "Delete", exact: true }).click();
+
+			const dialog = page.getByRole("dialog");
+
+			await expect(dialog).toContainText("Delete Short lived?");
+			await dialog.getByRole("button", { name: "Delete monitor" }).click();
+
+			await expect(page).toHaveURL(/\/monitors$/);
+			await expect(page.getByText("Short lived")).not.toBeVisible();
 		});
 	});
 
@@ -305,20 +471,22 @@ test.describe("signed-in features", () => {
 			]);
 
 			await page.goto("/projects");
+			await page.getByRole("button", { name: "New project" }).first().click();
 			await page.getByLabel("Project name").fill("Platform");
 			await page.getByRole("button", { name: "Create project" }).click();
 			await expect(
-				page.getByRole("heading", { name: "Platform" }),
+				page.getByRole("link", { name: "Platform", exact: true }),
 			).toBeVisible();
 
-			// Assign the seeded monitor to it from the monitor's settings
+			// Assign the seeded monitor to it from the monitor's configuration
 			await page.goto(`/monitors/${monitor?.id}`);
-			await page.getByLabel("Project").selectOption({ label: "Platform" });
+			await openTab(page, "Configuration");
+			await chooseOption(page, "Project", "Platform");
 			await page.getByRole("button", { name: "Save changes" }).click();
 			await expect(page.getByText("Monitor settings saved.")).toBeVisible();
 
 			await page.goto("/projects");
-			await page.getByRole("link", { name: /Platform/ }).click();
+			await page.getByRole("link", { name: "Platform", exact: true }).click();
 			await expect(page.getByText("Inside project")).toBeVisible();
 
 			await page.getByLabel("Project name").fill("Platform renamed");
@@ -327,8 +495,11 @@ test.describe("signed-in features", () => {
 				page.getByRole("heading", { name: "Platform renamed" }),
 			).toBeVisible();
 
-			page.once("dialog", (dialog) => dialog.accept());
-			await page.getByRole("button", { name: "Delete project" }).click();
+			await page.getByRole("button", { name: "Delete", exact: true }).click();
+			await page
+				.getByRole("dialog")
+				.getByRole("button", { name: "Delete project" })
+				.click();
 
 			await expect(page).toHaveURL(/\/projects$/);
 			await expect(page.getByText("Platform renamed")).not.toBeVisible();
@@ -342,7 +513,7 @@ test.describe("signed-in features", () => {
 			await seedForEmail(account.email, [{ name: "Loose monitor" }]);
 
 			await page.goto("/monitors");
-			await page.getByLabel("Project").selectOption("standalone");
+			await chooseOption(page, "Filter by project", "Standalone");
 
 			await expect(page).toHaveURL(/project=standalone/);
 			await expect(page.getByText("Loose monitor")).toBeVisible();
@@ -350,7 +521,7 @@ test.describe("signed-in features", () => {
 	});
 
 	test.describe("settings", () => {
-		test("updates the profile name and shows it in the header", async ({
+		test("updates the profile name and shows it in the sidebar", async ({
 			page,
 		}) => {
 			await page.goto("/settings");
@@ -365,6 +536,7 @@ test.describe("signed-in features", () => {
 			page,
 		}) => {
 			await page.goto("/settings");
+			await openTab(page, "Monitoring defaults");
 			await page.getByLabel("Check interval (seconds)").fill("900");
 			await page.getByLabel("Request timeout (milliseconds)").fill("4000");
 			await page.getByRole("button", { name: "Save defaults" }).click();
@@ -378,7 +550,8 @@ test.describe("signed-in features", () => {
 			await page.getByRole("button", { name: "Create monitor" }).click();
 			await expect(page).toHaveURL(/\/monitors$/);
 
-			await page.getByText("Uses defaults").click();
+			await page.getByRole("link", { name: "Uses defaults" }).click();
+			await openTab(page, "Configuration");
 			await expect(page.getByLabel("Check interval (seconds)")).toHaveValue(
 				"900",
 			);
@@ -391,13 +564,18 @@ test.describe("signed-in features", () => {
 			page,
 		}) => {
 			await page.goto("/settings");
-			await page.getByLabel("Your password").fill(PASSWORD);
-			await page
+			await openTab(page, "Account");
+			await page.getByRole("button", { name: "Delete account" }).click();
+
+			const dialog = page.getByRole("dialog");
+
+			await dialog.getByLabel("Your password").fill(PASSWORD);
+			await dialog
 				.getByLabel("Type your email address to confirm")
 				.fill("wrong@x.test");
 
 			await expect(
-				page.getByRole("button", { name: "Delete my account" }),
+				dialog.getByRole("button", { name: "Delete my account" }),
 			).toBeDisabled();
 		});
 	});
@@ -411,6 +589,7 @@ test.describe("account changes", () => {
 		const { email } = await signUp(page);
 
 		await page.goto("/settings");
+		await openTab(page, "Security");
 		await page.getByLabel("Current password").fill(PASSWORD);
 		await page
 			.getByLabel("New password", { exact: true })
@@ -432,9 +611,14 @@ test.describe("account changes", () => {
 		const { email } = await signUp(page);
 
 		await page.goto("/settings");
-		await page.getByLabel("Your password").fill(PASSWORD);
-		await page.getByLabel("Type your email address to confirm").fill(email);
-		await page.getByRole("button", { name: "Delete my account" }).click();
+		await openTab(page, "Account");
+		await page.getByRole("button", { name: "Delete account" }).click();
+
+		const dialog = page.getByRole("dialog");
+
+		await dialog.getByLabel("Your password").fill(PASSWORD);
+		await dialog.getByLabel("Type your email address to confirm").fill(email);
+		await dialog.getByRole("button", { name: "Delete my account" }).click();
 
 		// Every session is signed out, and the sign-in page explains why
 		await expect(page).toHaveURL(/\/sign-in\?account=deletion-scheduled/);
