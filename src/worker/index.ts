@@ -20,199 +20,199 @@ let timer: ReturnType<typeof setInterval> | undefined;
 let retentionTimer: ReturnType<typeof setInterval> | undefined;
 
 function log(
-  level: "info" | "error",
-  event: string,
-  fields: Record<string, unknown> = {},
+	level: "info" | "error",
+	event: string,
+	fields: Record<string, unknown> = {},
 ): void {
-  const line = JSON.stringify({
-    time: new Date().toISOString(),
-    level,
-    instanceId,
-    event,
-    ...fields,
-  });
+	const line = JSON.stringify({
+		time: new Date().toISOString(),
+		level,
+		instanceId,
+		event,
+		...fields,
+	});
 
-  if (level === "error") {
-    console.error(line);
-  } else {
-    console.info(line);
-  }
+	if (level === "error") {
+		console.error(line);
+	} else {
+		console.info(line);
+	}
 }
 
 function describeError(error: unknown) {
-  if (!(error instanceof Error)) {
-    return { message: String(error) };
-  }
+	if (!(error instanceof Error)) {
+		return { message: String(error) };
+	}
 
-  const cause =
-    error.cause instanceof Error
-      ? {
-          name: error.cause.name,
-          message: error.cause.message,
-          code: (error.cause as { code?: string }).code,
-        }
-      : undefined;
+	const cause =
+		error.cause instanceof Error
+			? {
+					name: error.cause.name,
+					message: error.cause.message,
+					code: (error.cause as { code?: string }).code,
+				}
+			: undefined;
 
-  return {
-    name: error.name,
-    message: error.message,
-    stack: error.stack,
-    cause,
-  };
+	return {
+		name: error.name,
+		message: error.message,
+		stack: error.stack,
+		cause,
+	};
 }
 
 const leases = createLeaseStore({
-  execute: (query) => workerDb.execute(query),
-  owner: instanceId,
+	execute: (query) => workerDb.execute(query),
+	owner: instanceId,
 });
 
 const scheduler = createMonitorScheduler({
-  claimDue: (limit) => leases.claimDue(limit),
-  release: (monitorId) => leases.release(monitorId),
+	claimDue: (limit) => leases.claimDue(limit),
+	release: (monitorId) => leases.release(monitorId),
 
-  runCheck: async (monitorId) => {
-    const startedAt = Date.now();
+	runCheck: async (monitorId) => {
+		const startedAt = Date.now();
 
-    const summary = await runMonitorCheck(monitorId);
+		const summary = await runMonitorCheck(monitorId);
 
-    if (!summary) {
-      log("info", "check.skipped", { monitorId });
-      return;
-    }
+		if (!summary) {
+			log("info", "check.skipped", { monitorId });
+			return;
+		}
 
-    log("info", "check.completed", {
-      monitorId,
-      success: summary.success,
-      statusCode: summary.statusCode,
-      responseTimeMs: summary.responseTimeMs,
-      error: summary.error,
-      durationMs: Date.now() - startedAt,
-    });
-  },
+		log("info", "check.completed", {
+			monitorId,
+			success: summary.success,
+			statusCode: summary.statusCode,
+			responseTimeMs: summary.responseTimeMs,
+			error: summary.error,
+			durationMs: Date.now() - startedAt,
+		});
+	},
 
-  onError: (message, error) => {
-    log("error", "scheduler.error", {
-      context: message,
-      ...describeError(error),
-    });
-  },
+	onError: (message, error) => {
+		log("error", "scheduler.error", {
+			context: message,
+			...describeError(error),
+		});
+	},
 });
 
 const purger = createAccountPurger({
-  purge: async () => {
-    const result = await workerDb.execute(
-      sql`SELECT app.purge_due_account_deletions() AS purged`,
-    );
+	purge: async () => {
+		const result = await workerDb.execute(
+			sql`SELECT app.purge_due_account_deletions() AS purged`,
+		);
 
-    const [row] = result.rows as Array<{ purged: number | string }>;
+		const [row] = result.rows as Array<{ purged: number | string }>;
 
-    return Number(row?.purged ?? 0);
-  },
-  onPurged: (count) => {
-    log("info", "accounts.purged", { count });
-  },
-  onError: (error) => {
-    log("error", "accounts.purge_failed", describeError(error));
-  },
+		return Number(row?.purged ?? 0);
+	},
+	onPurged: (count) => {
+		log("info", "accounts.purged", { count });
+	},
+	onError: (error) => {
+		log("error", "accounts.purge_failed", describeError(error));
+	},
 });
 
 const retention = createRetentionRunner({
-  runBatch: async () => {
-    const result = await workerDb.execute(
-      sql`SELECT hours_rolled, rows_deleted FROM app.run_check_retention()`,
-    );
+	runBatch: async () => {
+		const result = await workerDb.execute(
+			sql`SELECT hours_rolled, rows_deleted FROM app.run_check_retention()`,
+		);
 
-    const [row] = result.rows as Array<{
-      hours_rolled: number | string;
-      rows_deleted: number | string;
-    }>;
+		const [row] = result.rows as Array<{
+			hours_rolled: number | string;
+			rows_deleted: number | string;
+		}>;
 
-    return {
-      hoursRolled: Number(row?.hours_rolled ?? 0),
-      rowsDeleted: Number(row?.rows_deleted ?? 0),
-    };
-  },
-  onFinished: (totals) => {
-    log("info", "retention.completed", totals);
-  },
-  onError: (error) => {
-    log("error", "retention.failed", describeError(error));
-  },
-  shouldStop: () => stopping,
+		return {
+			hoursRolled: Number(row?.hours_rolled ?? 0),
+			rowsDeleted: Number(row?.rows_deleted ?? 0),
+		};
+	},
+	onFinished: (totals) => {
+		log("info", "retention.completed", totals);
+	},
+	onError: (error) => {
+		log("error", "retention.failed", describeError(error));
+	},
+	shouldStop: () => stopping,
 });
 
 async function shutdown(): Promise<void> {
-  if (stopping) {
-    return;
-  }
+	if (stopping) {
+		return;
+	}
 
-  stopping = true;
-  scheduler.stop();
+	stopping = true;
+	scheduler.stop();
 
-  if (timer) {
-    clearInterval(timer);
-  }
+	if (timer) {
+		clearInterval(timer);
+	}
 
-  if (retentionTimer) {
-    clearInterval(retentionTimer);
-  }
+	if (retentionTimer) {
+		clearInterval(retentionTimer);
+	}
 
-  // A hung shutdown must not keep a dead worker alive; the supervisor restarts it
-  setTimeout(() => process.exit(1), FORCE_EXIT_MS).unref();
+	// A hung shutdown must not keep a dead worker alive; the supervisor restarts it
+	setTimeout(() => process.exit(1), FORCE_EXIT_MS).unref();
 
-  log("info", "worker.stopping");
+	log("info", "worker.stopping");
 
-  await scheduler.waitForIdle();
-  await purger.waitForIdle();
-  await retention.waitForIdle();
-  await closeWorkerDb();
+	await scheduler.waitForIdle();
+	await purger.waitForIdle();
+	await retention.waitForIdle();
+	await closeWorkerDb();
 
-  log("info", "worker.stopped");
+	log("info", "worker.stopped");
 }
 
 function shutdownAndReport(): void {
-  void shutdown().catch((error) => {
-    log("error", "worker.shutdown_failed", describeError(error));
-    process.exitCode = 1;
-  });
+	void shutdown().catch((error) => {
+		log("error", "worker.shutdown_failed", describeError(error));
+		process.exitCode = 1;
+	});
 }
 
 function fail(event: string, error: unknown): void {
-  log("error", event, describeError(error));
-  process.exitCode = 1;
-  shutdownAndReport();
+	log("error", event, describeError(error));
+	process.exitCode = 1;
+	shutdownAndReport();
 }
 
 process.once("SIGINT", shutdownAndReport);
 process.once("SIGTERM", shutdownAndReport);
 process.on("unhandledRejection", (reason) =>
-  fail("worker.unhandled_rejection", reason),
+	fail("worker.unhandled_rejection", reason),
 );
 process.on("uncaughtException", (error) =>
-  fail("worker.uncaught_exception", error),
+	fail("worker.uncaught_exception", error),
 );
 
 async function main(): Promise<void> {
-  log("info", "worker.started", {
-    pollIntervalMs: POLL_INTERVAL_MS,
-    retentionIntervalMs: RETENTION_INTERVAL_MS,
-  });
+	log("info", "worker.started", {
+		pollIntervalMs: POLL_INTERVAL_MS,
+		retentionIntervalMs: RETENTION_INTERVAL_MS,
+	});
 
-  await scheduler.poll();
+	await scheduler.poll();
 
-  if (!stopping) {
-    void purger.run();
-    void retention.run();
+	if (!stopping) {
+		void purger.run();
+		void retention.run();
 
-    timer = setInterval(() => {
-      void scheduler.poll();
-      void purger.run();
-    }, POLL_INTERVAL_MS);
+		timer = setInterval(() => {
+			void scheduler.poll();
+			void purger.run();
+		}, POLL_INTERVAL_MS);
 
-    retentionTimer = setInterval(() => {
-      void retention.run();
-    }, RETENTION_INTERVAL_MS);
-  }
+		retentionTimer = setInterval(() => {
+			void retention.run();
+		}, RETENTION_INTERVAL_MS);
+	}
 }
 
 main().catch((error) => fail("worker.startup_failed", error));
