@@ -15,7 +15,7 @@ Live demo: https://sentinel-red-nine.vercel.app
 
 ## Screenshot
 
-![Sentinel landing page](public/images/home-screen.png)
+![Sentinel landing page](public/images/home-screen.webp)
 
 ## Features
 
