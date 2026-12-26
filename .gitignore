@@ -42,5 +42,6 @@ yarn-error.log*
 next-env.d.ts
 migration-debug.log
 !.env.example
+!.env.worker.example
 PROJECT_STRUCTURE.txt
 perf-explain-output.txt

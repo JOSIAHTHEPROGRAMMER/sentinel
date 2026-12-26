@@ -135,6 +135,7 @@ Use a development branch of your Neon project. Create the three roles with SQL (
 
 ```powershell
 Copy-Item .env.example .env.local
+Copy-Item .env.worker.example .env.worker
 ```
 
 ### 3. Apply migrations
