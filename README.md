@@ -245,7 +245,7 @@ GitHub Actions runs `npm run verify` and `npm run build` on every push to `main`
 
 The worker is an ordinary Node process and runs on any host, as one or several instances.
 
-**Demo deployment.** The live demo uses Vercel for the web app and Neon for the database. To avoid hosting cost, the worker was run on the author's own device with `npm run worker:prod` against the production database, so checks run only while that device is on and online.
+**Demo deployment.** The live demo uses Vercel for the web app and Neon for the database. To avoid hosting cost, the worker was run on my own device with `npm run worker:prod` against the production database, so checks run only while that device is on and online.
 
 **Production option: Render Background Worker.** Render has no free plan for background workers. The Starter instance (512 MB, 0.5 CPU) is listed at $7 per month at the time of writing, so check current pricing. To deploy:
 
